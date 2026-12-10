@@ -1,0 +1,230 @@
+:root {
+  /* 米白暖底 + 橙珊瑚主色，参考界面配色 */
+  --ink: #2b2723;
+  --ink-soft: #514a43;
+  --muted: #8d8378;
+
+  --bg-app: #f8f4ed;
+  --surface: #ffffff;
+  --surface-soft: #fbf8f3;
+  --surface-warm: #fff6ec;
+
+  --brand: #f2763b;
+  --brand-deep: #e15f27;
+  --brand-soft: #fff0e5;
+  --brand-border: #f7cdb2;
+
+  --green: #3f9d6d;
+  --green-soft: #eaf6ef;
+  --green-border: #cfe9d9;
+
+  --blue: #4b86c8;
+  --blue-soft: #eaf2fc;
+  --blue-border: #cfdef3;
+
+  --amber: #d3942a;
+  --amber-strong: #8a5609; /* 暖色背景上的高对比度文字 */
+  --amber-soft: #fff5df;
+  --amber-border: #f2e0b8;
+
+  --purple: #896ac4;
+  --purple-soft: #f2edfb;
+  --purple-border: #e2d6f5;
+
+  --line: #ece4d9;
+  --line-strong: #ddcfbc;
+  --shadow-sm: 0 2px 10px rgba(94, 68, 42, 0.05);
+  --shadow-lg: 0 10px 30px rgba(94, 68, 42, 0.08);
+  --radius-lg: 16px;
+  --radius-md: 12px;
+
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  color: var(--ink);
+  background-color: var(--bg-app);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg-app);
+}
+
+button,
+textarea,
+input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* 正文保持深色文字，但不再强制覆盖彩色按钮与标签 */
+#app {
+  color: var(--ink);
+}
+
+#app ::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+#app .n-button:not(.n-button--primary-type),
+#app .n-tag,
+#app .n-input,
+#app .n-collapse-item,
+#app .n-timeline-item {
+  color: var(--ink);
+}
+
+/* primary 按钮（含 Naive UI 确认框）统一橙色渐变白字 */
+#app .n-button--primary-type {
+  color: #ffffff !important;
+  background: linear-gradient(135deg, #ff9457 0%, #f2662e 100%) !important;
+  border: 1px solid #ef6b34 !important;
+}
+
+.title-gradient {
+  background: linear-gradient(92deg, #f2763b 0%, #d98a34 50%, #3f9d6d 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+::selection {
+  background: #fbd9c2;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+/* 顶栏当前登录用户与退出入口 */
+.user-chip {
+  padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface-soft); color: var(--ink-soft);
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+.logout-btn { color: var(--muted) !important; font-size: 11px !important; }
+.logout-btn:hover { color: var(--brand-deep) !important; }
+
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #e0d4c4;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #cfbda6;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-lg);
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.panel-section {
+  border-top: 1px solid var(--line);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  font-size: 11px;
+}
+
+/* 柔和多色标签：用于景点、餐饮、交通、提示等小标识 */
+#app .chip-orange {
+  background: var(--brand-soft) !important;
+  border-color: var(--brand-border) !important;
+  color: var(--brand-deep) !important;
+}
+
+#app .chip-blue {
+  background: var(--blue-soft) !important;
+  border-color: var(--blue-border) !important;
+  color: var(--blue) !important;
+}
+
+#app .chip-green {
+  background: var(--green-soft) !important;
+  border-color: var(--green-border) !important;
+  color: var(--green) !important;
+}
+
+#app .chip-amber {
+  background: var(--amber-soft) !important;
+  border-color: var(--amber-border) !important;
+  color: var(--amber) !important;
+}
+
+#app .chip-purple {
+  background: var(--purple-soft) !important;
+  border-color: var(--purple-border) !important;
+  color: var(--purple) !important;
+}
+
+.section-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+@keyframes message-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}

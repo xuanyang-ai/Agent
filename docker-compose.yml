@@ -1,0 +1,68 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DEBUG: ${DEBUG:-true}
+      HOST: 0.0.0.0
+      PORT: 8000
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-8192}
+      AMAP_WEB_API_KEY: ${AMAP_WEB_API_KEY:-}
+      API_AUTH_TOKEN: ${API_AUTH_TOKEN:-}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
+      SESSION_BACKEND: sqlite
+      DATA_DIR: /app/data
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      NEO4J_URI: ${NEO4J_URI:-}
+      NEO4J_USER: ${NEO4J_USER:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-}
+      NEO4J_DATABASE: ${NEO4J_DATABASE:-neo4j}
+      TRANSPORT_PROVIDER: ${TRANSPORT_PROVIDER:-local}
+      TRANSPORT_API_BASE_URL: ${TRANSPORT_API_BASE_URL:-}
+      TRANSPORT_API_KEY: ${TRANSPORT_API_KEY:-}
+      ATTRACTION_ONLINE_IMAGES: ${ATTRACTION_ONLINE_IMAGES:-true}
+      ATTRACTION_GENERATED_IMAGE: ${ATTRACTION_GENERATED_IMAGE:-true}
+    volumes:
+      - backend-data:/app/data
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api/v1
+        VITE_API_TOKEN: ${API_AUTH_TOKEN:-}
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+  # 可选：docker compose --profile neo4j up --build 启用真实 Neo4j
+  # 启用时设置 NEO4J_URI=bolt://neo4j:7687 与 NEO4J_PASSWORD
+  neo4j:
+    image: neo4j:5.26-community
+    profiles: ["neo4j"]
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-travel123456}
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - neo4j-data:/data
+
+volumes:
+  backend-data:
+  neo4j-data:

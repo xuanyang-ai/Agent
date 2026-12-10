@@ -1,0 +1,86 @@
+{
+  "上海": [
+    {"name": "外滩和平饭店", "star": 5, "rating": 94, "price_level": "豪华", "intro": "外滩历史地标酒店，步行即达南京东路与外滩观景带。"},
+    {"name": "陆家嘴洲际酒店", "star": 5, "rating": 92, "price_level": "豪华", "intro": "毗邻东方明珠与上海中心，地铁 2 号线直达各大景点。"},
+    {"name": "人民广场世茂酒店", "star": 4, "rating": 88, "price_level": "中高端", "intro": "地铁 1/2/8 号线换乘枢纽旁，去博物馆与豫园都方便。"},
+    {"name": "静安寺全季酒店", "star": 3, "rating": 84, "price_level": "中端", "intro": "静安寺商圈性价比之选，地铁 2 号线沿线通勤便利。"},
+    {"name": "迪士尼玩具总动员酒店", "star": 4, "rating": 90, "price_level": "中高端", "intro": "乐园度假区内，含早班接驳车，亲子游首选。"}
+  ],
+  "北京": [
+    {"name": "王府井文华东方", "star": 5, "rating": 93, "price_level": "豪华", "intro": "王府井核心地段，步行可达故宫与天安门广场。"},
+    {"name": "前门四合院精品酒店", "star": 4, "rating": 89, "price_level": "中高端", "intro": "老北京四合院改造，近前门大街与地铁 2 号线。"},
+    {"name": "国贸大酒店", "star": 5, "rating": 91, "price_level": "豪华", "intro": "CBD 地标高层酒店，地铁 1/10 号线国贸站直达。"},
+    {"name": "西单美爵酒店", "star": 4, "rating": 86, "price_level": "中高端", "intro": "西单商圈购物便利，地铁 1/4 号线换乘方便。"},
+    {"name": "颐和园安缦", "star": 5, "rating": 95, "price_level": "奢华", "intro": "颐和园东门旁古典院落酒店，环境清幽适合度假。"}
+  ],
+  "成都": [
+    {"name": "春熙路博舍", "star": 5, "rating": 93, "price_level": "豪华", "intro": "太古里旁设计酒店，步行逛春熙路与地铁 2/3 号线。"},
+    {"name": "宽窄巷子书院酒店", "star": 4, "rating": 88, "price_level": "中高端", "intro": "近宽窄巷子与人民公园，川西院落风格。"},
+    {"name": "天府广场岷山饭店", "star": 4, "rating": 85, "price_level": "中高端", "intro": "天府广场地铁枢纽旁，去博物馆与盐市口方便。"},
+    {"name": "熊猫基地旁度假民宿", "star": 3, "rating": 84, "price_level": "中端", "intro": "近大熊猫繁育基地，适合亲子早入园。"},
+    {"name": "都江堰青城山酒店", "star": 4, "rating": 87, "price_level": "中高端", "intro": "青城山景区内度假型酒店，适合周边一日游住宿。"}
+  ],
+  "杭州": [
+    {"name": "西湖国宾馆", "star": 5, "rating": 95, "price_level": "奢华", "intro": "西湖畔园林式国宾馆，推窗见湖、环境绝佳。"},
+    {"name": "湖滨银泰君悦", "star": 5, "rating": 92, "price_level": "豪华", "intro": "湖滨步行街旁，步行环西湖与地铁 1 号线龙翔桥站。"},
+    {"name": "灵隐寺附近度假酒店", "star": 4, "rating": 88, "price_level": "中高端", "intro": "近灵隐寺与飞来峰，山林环境清幽。"},
+    {"name": "钱江新城康莱德", "star": 5, "rating": 90, "price_level": "豪华", "intro": "钱塘江畔高层景观酒店，近城市阳台灯光秀。"},
+    {"name": "西溪湿地民宿", "star": 3, "rating": 84, "price_level": "中端", "intro": "西溪湿地周边文艺民宿，适合慢节奏度假。"}
+  ],
+  "西安": [
+    {"name": "钟楼饭店", "star": 4, "rating": 89, "price_level": "中高端", "intro": "钟楼地标旁，步行回民街与地铁 2 号线钟楼站。"},
+    {"name": "大雁塔威斯汀", "star": 5, "rating": 92, "price_level": "豪华", "intro": "大雁塔北广场旁，夜观音乐喷泉与大唐不夜城。"},
+    {"name": "城墙根精品客栈", "star": 3, "rating": 85, "price_level": "中端", "intro": "明城墙南门附近，骑行环城墙便利。"},
+    {"name": "曲江池度假酒店", "star": 5, "rating": 90, "price_level": "豪华", "intro": "曲江池遗址公园旁，环境雅致适合家庭游。"},
+    {"name": "兵马俑景区酒店", "star": 4, "rating": 86, "price_level": "中高端", "intro": "近秦始皇帝陵博物院，省去市区往返车程。"}
+  ],
+  "广州": [
+    {"name": "珠江新城四季酒店", "star": 5, "rating": 94, "price_level": "豪华", "intro": "珠江新城 CBD 高层酒店，近花城广场与广州塔。"},
+    {"name": "沙面白天鹅宾馆", "star": 5, "rating": 92, "price_level": "豪华", "intro": "沙面岛历史酒店，江景与早茶口碑俱佳。"},
+    {"name": "北京路步行街酒店", "star": 4, "rating": 87, "price_level": "中高端", "intro": "北京路商圈购物餐饮便利，地铁 1/2 号线可达。"},
+    {"name": "长隆度假酒店", "star": 5, "rating": 91, "price_level": "豪华", "intro": "长隆旅游度假区内，含园区接驳，亲子首选。"},
+    {"name": "上下九骑楼民宿", "star": 3, "rating": 83, "price_level": "中端", "intro": "上下九步行街旁骑楼民宿，体验老西关烟火气。"}
+  ],
+  "重庆": [
+    {"name": "解放碑威斯汀", "star": 5, "rating": 92, "price_level": "豪华", "intro": "解放碑核心地段，步行洪崖洞与轻轨 2 号线。"},
+    {"name": "洪崖洞江景酒店", "star": 4, "rating": 90, "price_level": "中高端", "intro": "嘉陵江畔高层江景房，夜观洪崖洞灯火。"},
+    {"name": "南滨路江景民宿", "star": 3, "rating": 86, "price_level": "中端", "intro": "南滨路沿线民宿，隔江望渝中半岛夜景。"},
+    {"name": "江北嘴洲际", "star": 5, "rating": 91, "price_level": "豪华", "intro": "江北嘴金融城，近大剧院与轻轨换乘。"},
+    {"name": "磁器口古镇客栈", "star": 3, "rating": 84, "price_level": "中端", "intro": "磁器口古镇内客栈，体验巴渝老街氛围。"}
+  ],
+  "苏州": [
+    {"name": "金鸡湖凯宾斯基", "star": 5, "rating": 91, "price_level": "豪华", "intro": "金鸡湖畔度假型酒店，湖景与园林兼备。"},
+    {"name": "平江路精品客栈", "star": 3, "rating": 87, "price_level": "中端", "intro": "平江历史街区内客栈，步行逛园林与老街。"},
+    {"name": "观前街酒店", "star": 4, "rating": 86, "price_level": "中高端", "intro": "观前商圈购物餐饮便利，近拙政园与地铁 4 号线。"},
+    {"name": "苏州湾度假酒店", "star": 5, "rating": 89, "price_level": "豪华", "intro": "苏州湾东太湖畔，环境开阔适合度假。"},
+    {"name": "山塘街民宿", "star": 3, "rating": 84, "price_level": "中端", "intro": "山塘街旁民宿，夜游山塘河便利。"}
+  ],
+  "大理": [
+    {"name": "大理古城客栈", "star": 3, "rating": 88, "price_level": "中端", "intro": "古城内白族院落客栈，步行逛洋人街与人民路。"},
+    {"name": "洱海海景酒店", "star": 4, "rating": 92, "price_level": "中高端", "intro": "洱海畔一线海景房，观苍山洱海日出。"},
+    {"name": "双廊古镇民宿", "star": 4, "rating": 90, "price_level": "中高端", "intro": "双廊临海民宿，环洱海骑行起点。"},
+    {"name": "喜洲田园酒店", "star": 3, "rating": 86, "price_level": "中端", "intro": "喜洲古镇旁田园风格酒店，近稻田与扎染体验。"},
+    {"name": "苍山索道度假酒店", "star": 4, "rating": 87, "price_level": "中高端", "intro": "苍山索道附近度假酒店，上山观景便利。"}
+  ],
+  "三亚": [
+    {"name": "亚龙湾瑞吉", "star": 5, "rating": 95, "price_level": "奢华", "intro": "亚龙湾一线海景度假酒店，私属沙滩与泳池。"},
+    {"name": "海棠湾亚特兰蒂斯", "star": 5, "rating": 94, "price_level": "奢华", "intro": "海棠湾综合度假区，含水族馆与水上乐园。"},
+    {"name": "三亚湾海景酒店", "star": 4, "rating": 88, "price_level": "中高端", "intro": "三亚湾椰梦长廊旁，性价比高、近机场。"},
+    {"name": "大东海度假酒店", "star": 4, "rating": 87, "price_level": "中高端", "intro": "大东海湾区，餐饮购物便利、海水清澈。"},
+    {"name": "蜈支洲岛海岛酒店", "star": 4, "rating": 90, "price_level": "中高端", "intro": "蜈支洲岛上度假酒店，潜水与海岛游首选。"}
+  ],
+  "厦门": [
+    {"name": "环岛路海景酒店", "star": 4, "rating": 90, "price_level": "中高端", "intro": "环岛路沿线海景房，骑行海岸线便利。"},
+    {"name": "鼓浪屿别墅民宿", "star": 3, "rating": 89, "price_level": "中端", "intro": "鼓浪屿老别墅改造民宿，体验岛上慢生活。"},
+    {"name": "中山路步行街酒店", "star": 4, "rating": 87, "price_level": "中高端", "intro": "中山路商圈，购物餐饮与轮渡都方便。"},
+    {"name": "曾厝垵文艺民宿", "star": 3, "rating": 85, "price_level": "中端", "intro": "曾厝垵文创村内民宿，近沙滩与小吃街。"},
+    {"name": "五缘湾度假酒店", "star": 5, "rating": 91, "price_level": "豪华", "intro": "五缘湾湾区度假酒店，环境清幽适合亲子。"}
+  ],
+  "南京": [
+    {"name": "新街口金陵饭店", "star": 5, "rating": 91, "price_level": "豪华", "intro": "新街口商圈地标酒店，地铁 1/2 号线换乘便利。"},
+    {"name": "夫子庙秦淮河酒店", "star": 4, "rating": 89, "price_level": "中高端", "intro": "夫子庙秦淮河畔，夜游画舫与小吃街步行可达。"},
+    {"name": "玄武湖公园酒店", "star": 4, "rating": 88, "price_level": "中高端", "intro": "玄武湖畔湖景酒店，近鸡鸣寺与地铁 1 号线。"},
+    {"name": "中山陵景区宾馆", "star": 3, "rating": 85, "price_level": "中端", "intro": "钟山风景区内宾馆，游中山陵与明孝陵便利。"},
+    {"name": "江宁大学城酒店", "star": 3, "rating": 82, "price_level": "中端", "intro": "江宁片区性价比酒店，地铁 1 号线南延可达。"}
+  ]
+}

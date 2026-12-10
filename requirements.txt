@@ -1,0 +1,30 @@
+# 智游Agent助手后端依赖（Python 3.12+）
+# 当前 PyCharm 的 ai 解释器（Python 3.12）已包含以下包，无需重复安装；
+# 如缺失或换机器：pip install -r requirements.txt
+# 自动化测试使用标准库 unittest + fastapi.testclient（依赖下面的 httpx），无需 pytest
+
+# ---------- Web 服务 ----------
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+pydantic>=2.7,<3.0
+pydantic-settings>=2.2,<3.0
+python-dotenv>=1.0,<2.0
+
+# ---------- Agent / LLM ----------
+# ModelScope API-Inference 使用 OpenAI 兼容协议，openai SDK 即可，无需 modelscope 包
+langgraph>=1.0,<2.0
+langchain-core>=1.0,<2.0
+langchain-openai>=1.0,<2.0
+openai>=1.0,<4.0
+
+# ---------- 高德地图 Web 服务 / 测试 ----------
+httpx>=0.27,<1.0
+
+# ---------- 可选：攻略库知识图谱 ----------
+# 配置 NEO4J_URI 后图谱同步写入 Neo4j；未安装驱动或未配置时自动降级内置 SQLite 图存储
+neo4j>=5.0,<6.0
+
+# ---------- 说明 ----------
+# 会话持久化、管理模块（用户 / 模型平台 / 攻略）与图谱回退存储均使用标准库 sqlite3；
+# 目的地工作台内置知识库位于 app/data/destinations.json；
+# 文档上传采用 base64 JSON，DOCX/XLSX/PDF 解析使用标准库，无需 python-multipart。
