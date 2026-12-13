@@ -10,10 +10,11 @@
 ## 1. 快速开始
 
 ```powershell
-# 后端（Python 3.12+）
+# 后端（Python 3.12+；本机依赖装在 D:\conda\envs\ai）
 Copy-Item .env.example .env          # 已有 .env 可跳过
-pip install -r requirements.txt
-python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+& 'D:\conda\envs\ai\python.exe' -m pip install -r requirements.txt
+& 'D:\conda\envs\ai\python.exe' -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+# 若终端已激活 ai 环境，也可直接：python -m uvicorn app.main:app --reload
 
 # 前端（另一个终端）
 cd frontend
@@ -261,5 +262,10 @@ cd frontend; npm run build                # vue-tsc 类型检查 + 生产构建
   未修改的信息由工具/对话缓存提供，只针对改动字段重新生成。
 - **排障**：`502 / llm_error` 检查 `LLM_PROVIDER / LLM_MODEL` 与系统环境变量 `deepseek`；
   工作台一直显示「等待识别目的地」检查 SSE `destination` 事件；前端连不上后端检查 `VITE_API_BASE_URL`。
+- **解释器/环境**：`conda env list` 显示 `ai -> D:\conda\envs\ai`，而系统默认 `uvicorn` 来自
+  `D:\Anaconda\Scripts\uvicorn.exe`（base，未装项目依赖），直接跑会报
+  `ModuleNotFoundError: No module named 'fastapi'`；请用上面的完整解释器路径或激活 `ai` 环境。
+  PyCharm 里「类型=Conda + 选择 ai」可能因 `envs_dirs` 指向 `D:\conda\envs` 而显示「无解释器」：
+  改用「系统解释器 / 现有环境」并手动指定 `D:\conda\envs\ai\python.exe` 即可。
 - **本地残留**：`frontend/node_modules.broken*` 是历史依赖副本，已加入 `.gitignore` 不进入交付；
   本机安全策略阻止了自动批量删除，可在交付前手动移除。`frontend/dist/` 为构建产物，可随时 `npm run build` 重建。
