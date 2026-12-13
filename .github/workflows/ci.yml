@@ -18,6 +18,15 @@ jobs:
         run: python -m compileall -q app
       - name: Test
         run: python -m unittest discover -s tests -v
+      # 两个 demo 使用真实 DeepSeek；未配置 secret 时会自动跳过（不用 mock 代替）
+      - name: Demo 1 tool cache comparison
+        env:
+          deepseek: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: python tests/test_demo_1_tool_cache.py
+      - name: Demo 2 incremental generation comparison
+        env:
+          deepseek: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: python tests/test_demo_2_incremental.py
 
   frontend:
     runs-on: ubuntu-latest

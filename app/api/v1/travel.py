@@ -159,6 +159,8 @@ def _to_chat_response(
         destination=str(params.get("destination") or ""),
         plan=TravelPlan.model_validate(plan_data) if plan_data else None,
         reflection=final_state.get("reflection"),
+        agent_metrics=final_state.get("agent_metrics"),
+        tool_trace=final_state.get("tool_trace") or [],
     )
 
 
@@ -201,6 +203,9 @@ async def get_agent_meta() -> AgentMetaResponse:
         session_backend=settings.SESSION_BACKEND.strip().lower(),
         rate_limit_per_minute=settings.RATE_LIMIT_PER_MINUTE,
         auth_required=settings.auth_required,
+        agent_cache_mode=settings.AGENT_CACHE_MODE.strip().lower(),
+        cache_enabled=settings.AGENT_CACHE_MODE.strip().lower() != "full",
+        agent_max_tool_rounds=settings.AGENT_MAX_TOOL_ROUNDS,
     )
 
 
@@ -343,6 +348,8 @@ async def chat(session_id: str, payload: ChatRequest) -> ChatResponse:
         "reply_delta（可展示的流式回复增量）、clarification（必要信息追问）、"
         "reflection（新旧方案反思对比）、extra_prompt（额外信息询问）、"
         "graph_context（GraphRAG 命中的图谱子图与地铁换乘）、"
+        "react_thought（第 N 轮 Thought）、tool_call（标准 function calling 调用）、"
+        "tool_result（Observation 与缓存命中状态）、agent_metrics（本轮调用统计）、"
         "plan（最终结构化方案）、error、done。"
     ),
 )
@@ -371,6 +378,8 @@ async def chat_stream(session_id: str, payload: ChatRequest) -> StreamingRespons
                     "message": str(exc),
                 },
             )
+            # 出错也补一个 done，保证前端能收尾，不会停在「执行中」
+            await emitter.emit("done", {"session_id": session_id, "status": "error"})
         finally:
             await emitter.close()
 

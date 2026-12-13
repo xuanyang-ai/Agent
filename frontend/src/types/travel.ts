@@ -93,6 +93,9 @@ export interface AgentMeta {
   session_backend: string
   rate_limit_per_minute: number
   auth_required: boolean
+  agent_cache_mode?: string // incremental | full
+  cache_enabled?: boolean
+  agent_max_tool_rounds?: number
 }
 
 /** 右侧工作台顶部的当前任务上下文。 */
@@ -234,6 +237,8 @@ export interface ChatResponse {
   destination: string
   plan: TravelPlan | null
   reflection?: PlanComparison | null
+  agent_metrics?: AgentMetrics | null
+  tool_trace?: ToolTraceItem[]
 }
 
 export interface PlanResponse {
@@ -284,6 +289,31 @@ export interface GraphContext {
   sources?: string[]
 }
 
+/** ReAct function calling：本轮工具轨迹与调用统计（对应后端 tool_call / tool_result / agent_metrics 事件）。 */
+export interface ToolTraceItem {
+  round: number
+  id: string
+  name: string
+  label: string
+  arguments: Record<string, unknown>
+  cache?: string // miss | hit | stale
+  summary?: string
+}
+
+export interface AgentMetrics {
+  strategy: string
+  mode?: string // conversation_hit | incremental | cache | full
+  reused_tools?: string[]
+  tool_calls: number
+  cache_hits: number
+  stale: number
+  react_rounds: number
+  llm_rounds: number
+  context_messages: number
+  tools: string[]
+  cache_enabled: boolean
+}
+
 /** 前端聊天消息模型（在后端历史消息基础上扩展展示字段）。 */
 export interface ChatMessage {
   id: string
@@ -301,4 +331,6 @@ export interface ChatMessage {
   infoFields?: ExtraInfoField[]
   infoDisabled?: boolean
   graphContext?: GraphContext | null
+  toolTrace?: ToolTraceItem[]
+  agentMetrics?: AgentMetrics | null
 }

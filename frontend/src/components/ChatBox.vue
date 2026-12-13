@@ -157,7 +157,7 @@ defineExpose({ setDraft })
           <span class="mini-dots"><i /><i /><i /></span>
           <div class="loading-copy">
             <strong>正在为你编排行程</strong>
-            <span>真实模型生成通常需要 10–30 秒，请稍候</span>
+            <span>真实模型生成通常需要 10–60 秒，请稍候</span>
           </div>
         </div>
       </template>

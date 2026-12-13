@@ -19,10 +19,12 @@ import type {
   HistoryResponse,
   PlanComparison,
   PlanResponse,
+  AgentMetrics,
   SessionContext,
   SessionListResponse,
   SessionResponse,
   TravelPlan,
+  ToolTraceItem,
 } from '../types/travel'
 
 /** 旅游规划相关接口，路径相对 VITE_API_BASE_URL（已包含 /api/v1）。 */
@@ -137,6 +139,17 @@ export interface StreamEventHandlers {
   onClarification?: (data: { message: string; missing_fields: string[] }) => void
   onReflection?: (data: PlanComparison) => void
   onGraphContext?: (data: GraphContext) => void
+  onReactThought?: (data: { round: number; text: string }) => void
+  onToolCall?: (data: ToolTraceItem) => void
+  onToolResult?: (data: {
+    round: number
+    id: string
+    name: string
+    label: string
+    cache: string
+    summary: string
+  }) => void
+  onAgentMetrics?: (data: AgentMetrics) => void
   onExtraPrompt?: (data: ExtraPromptData) => void
   onPlan?: (data: { plan: TravelPlan | null; reply: string }) => void
   onError?: (data: { code: string; message: string }) => void
@@ -202,6 +215,34 @@ function dispatchSseBlock(block: string, handlers: StreamEventHandlers): void {
       break
     case 'graph_context':
       handlers.onGraphContext?.(payload as unknown as GraphContext)
+      break
+    case 'react_thought':
+      handlers.onReactThought?.({
+        round: Number(payload.round) || 0,
+        text: readString(payload, 'text'),
+      })
+      break
+    case 'tool_call':
+      handlers.onToolCall?.({
+        round: Number(payload.round) || 0,
+        id: readString(payload, 'id'),
+        name: readString(payload, 'name'),
+        label: readString(payload, 'label'),
+        arguments: (payload.arguments as Record<string, unknown> | undefined) ?? {},
+      })
+      break
+    case 'tool_result':
+      handlers.onToolResult?.({
+        round: Number(payload.round) || 0,
+        id: readString(payload, 'id'),
+        name: readString(payload, 'name'),
+        label: readString(payload, 'label'),
+        cache: readString(payload, 'cache'),
+        summary: readString(payload, 'summary'),
+      })
+      break
+    case 'agent_metrics':
+      handlers.onAgentMetrics?.(payload as unknown as AgentMetrics)
       break
     case 'extra_prompt':
       handlers.onExtraPrompt?.(payload as unknown as ExtraPromptData)

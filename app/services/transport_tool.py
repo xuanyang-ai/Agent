@@ -4,8 +4,8 @@
 本项目不抓取、不逆向官方接口；只能接入服务商授权的开放接口，或引导用户到官方渠道查询。
 
 默认关闭（TRANSPORT_TOOL_ENABLED=false）。未启用/未配置时返回明确的 disabled 状态，
-绝不生成虚构车次；启用后由 generate_itinerary 节点在生成方案前调用，
-结果以 TRANSPORT_CONTEXT_JSON 注入 Prompt，并通过 status 事件通知前端。
+绝不生成虚构车次；启用后由 ReAct 节点在模型决定调用 search_trains 时执行，
+结果以 role=tool 的 Observation 回灌上下文，并在 SSE 的 tool_result 事件中展示。
 """
 from __future__ import annotations
 

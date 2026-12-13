@@ -30,6 +30,9 @@ class TravelAgentState(TypedDict, total=False):
     param_changes: dict[str, Any]  # 相对上一轮的参数变化，用于反思对比
     mode: str  # chat | form | refine
     reflection: dict[str, Any] | None
+    # ReAct 模式的本轮工具轨迹与调用统计（预取模式也会给出同名基线指标）
+    tool_trace: list[dict[str, Any]]
+    agent_metrics: dict[str, Any]
     status: str
     error: str | None
 

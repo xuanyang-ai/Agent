@@ -1,6 +1,7 @@
 """全局配置：统一从环境变量 / .env 读取，禁止在代码中硬编码密钥。"""
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -45,10 +46,10 @@ class Settings(BaseSettings):
     CORS_ALLOW_CREDENTIALS: bool = True
 
     # ---------- LLM 配置 ----------
-    # 当前使用 modelscope；mock 仅用于本地无网络/无配额时跑通流程
-    LLM_PROVIDER: str = ""  # modelscope / openai / dashscope / qianfan / mock
-    LLM_MODEL: str = ""
-    LLM_BASE_URL: str = ""
+    # 默认 DeepSeek（OpenAI 兼容协议）；mock 仅用于离线测试 demo
+    LLM_PROVIDER: str = "deepseek"  # deepseek / modelscope / openai / dashscope / qianfan / mock
+    LLM_MODEL: str = "deepseek-flash"
+    LLM_BASE_URL: str = "https://api.deepseek.com"
     LLM_API_KEY: str = Field(default="", repr=False)
     LLM_TEMPERATURE: float = 0.7
     LLM_TIMEOUT: int = 60
@@ -59,6 +60,8 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = Field(default="", repr=False)
     DASHSCOPE_API_KEY: str = Field(default="", repr=False)
     QIANFAN_API_KEY: str = Field(default="", repr=False)
+    # 密钥也可用系统环境变量 `deepseek` 提供（不落盘、不硬编码）
+    DEEPSEEK_API_KEY: str = Field(default="", repr=False)
 
     # ---------- 高德地图 Web 服务 ----------
     AMAP_WEB_API_KEY: str = Field(default="", repr=False)
@@ -107,6 +110,15 @@ class Settings(BaseSettings):
     GEO_CACHE_TTL: int = 3600
     # 授权铁路查询作为 Agent 工具；默认关闭，配置 TRANSPORT_API_BASE_URL 后再开启
     TRANSPORT_TOOL_ENABLED: bool = False
+
+    # ---------- Agent 缓存模式 ----------
+    # incremental：工具缓存 + 对话缓存；相似提问直接复用记录、只针对修改信息增量生成
+    # full：关闭两类缓存，每轮重新调用全部工具并完整生成（两个测试 demo 的对照基线）
+    AGENT_CACHE_MODE: str = "incremental"
+    # 单次请求内最多允许几轮「模型决策 → 工具执行」，防止死循环
+    AGENT_MAX_TOOL_ROUNDS: int = 6
+    # 天气/班次/POI/图谱按各自 TTL 失效（见 app/agent/tools.py::TOOL_TTLS）
+    AGENT_TOOL_CACHE_TTL: int = 1800
 
     # ---------- GraphRAG ----------
     # 生成行程前先从攻略知识图谱检索相关实体与关系（含地铁换乘）注入 Prompt
@@ -162,6 +174,8 @@ class Settings(BaseSettings):
             "openai": (self.LLM_API_KEY, self.OPENAI_API_KEY),
             "dashscope": (self.LLM_API_KEY, self.DASHSCOPE_API_KEY),
             "qianfan": (self.LLM_API_KEY, self.QIANFAN_API_KEY),
+            # 系统环境把密钥存在名为 `deepseek` 的变量里，优先级最高
+            "deepseek": (os.environ.get("deepseek", ""), self.DEEPSEEK_API_KEY, self.LLM_API_KEY),
         }
         candidates = provider_keys.get(
             self.LLM_PROVIDER.strip().lower(), (self.LLM_API_KEY,)
@@ -175,6 +189,7 @@ class Settings(BaseSettings):
         defaults = {
             "modelscope": "https://api-inference.modelscope.cn/v1",
             "openai": "https://api.openai.com/v1",
+            "deepseek": "https://api.deepseek.com",
         }
         return defaults.get(self.LLM_PROVIDER.strip().lower(), "")
 

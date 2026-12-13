@@ -22,6 +22,7 @@ import {
 } from '../api/travel'
 import type {
   AgentMeta,
+  AgentMetrics,
   ChatMessage,
   ChatOptions,
   DestinationWorkspace,
@@ -30,6 +31,7 @@ import type {
   PlanComparison,
   SessionContext,
   SessionListItem,
+  ToolTraceItem,
   TravelProfile,
 } from '../types/travel'
 import { createMessageId } from '../utils/format'
@@ -339,7 +341,18 @@ function describeInfoChange(
 
 /** 对话内信息卡提交：带上基础信息与只保留非空项的额外信息，触发一轮反思优化。 */
 function handleInfoSubmit(payload: InfoSubmitPayload): void {
-  if (sending.value || initializing.value || !sessionId.value) return
+  if (initializing.value || !sessionId.value) return
+  // 上一轮 SSE 若尚未收尾，先中止旧流再发起本次请求，避免静默忽略点击
+  if (sending.value) {
+    streamController?.abort()
+    streamController = null
+    requestSeq += 1
+    sending.value = false
+  }
+  // 旧信息卡即时禁用，避免重复提交；本轮回复后会生成新卡
+  messages.value = messages.value.map((item) =>
+    item.kind === 'info-form' ? { ...item, infoDisabled: true } : item,
+  )
   void handleSend(describeInfoChange(payload.profile, payload.extraInfo), {
     profile: payload.profile,
     mode: 'refine',
@@ -376,6 +389,9 @@ async function handleSend(content: string, options: ChatOptions = {}): Promise<v
   let pendingFinish: Partial<ChatMessage> | null = null
   let comparison: PlanComparison | null = null
   let pendingInfoPrompt: ExtraPromptData | null = null
+  // ReAct 工具轨迹：tool_call 建条目、tool_result 补命中状态与结果摘要
+  const toolTrace: ToolTraceItem[] = []
+  let agentMetrics: AgentMetrics | null = null
 
   /** 把分片放进队列，由定时器逐片显示；无论后端是否合并推送，界面都能逐字输出。 */
   function enqueueReply(delta: string, reset = false): void {
@@ -492,6 +508,36 @@ async function handleSend(content: string, options: ChatOptions = {}): Promise<v
         onGraphContext: (data) => {
           updateMessage(assistantId, { graphContext: data })
         },
+        onReactThought: (data) => {
+          if (data.text) {
+            updateMessage(assistantId, { progress: `第 ${data.round} 轮思考：${data.text}` })
+          }
+        },
+        onToolCall: (data) => {
+          toolTrace.push({ ...data })
+          updateMessage(assistantId, {
+            toolTrace: [...toolTrace],
+            progress: `正在调用工具：${data.label}`,
+          })
+        },
+        onToolResult: (data) => {
+          let item = toolTrace.find((entry) => entry.id === data.id)
+          if (!item) {
+            // 对话缓存 / 增量生成只发 tool_result（没有新的 tool_call）
+            item = {
+              round: data.round, id: data.id, name: data.name,
+              label: data.label, arguments: {},
+            }
+            toolTrace.push(item)
+          }
+          item.cache = data.cache
+          item.summary = data.summary
+          updateMessage(assistantId, { toolTrace: [...toolTrace] })
+        },
+        onAgentMetrics: (data) => {
+          agentMetrics = data
+          updateMessage(assistantId, { agentMetrics: data })
+        },
         onExtraPrompt: (data) => {
           pendingInfoPrompt = data
         },
@@ -501,6 +547,8 @@ async function handleSend(content: string, options: ChatOptions = {}): Promise<v
             plan: data.plan,
             status: 'done',
             comparison,
+            toolTrace: [...toolTrace],
+            agentMetrics,
           })
           if (data.plan?.destination) void loadWorkspace(data.plan.destination)
         },
@@ -510,7 +558,11 @@ async function handleSend(content: string, options: ChatOptions = {}): Promise<v
           finish({ status: 'error' })
         },
         onDone: () => {
-          finish({ content: streamedReply || '这一轮先到这里，想调整随时说～' })
+          finish({
+            content: streamedReply || '这一轮先到这里，想调整随时说～',
+            toolTrace: [...toolTrace],
+            agentMetrics,
+          })
         },
       },
       controller.signal,
@@ -752,7 +804,7 @@ onUnmounted(() => {
             :loading="sending"
             :initializing="initializing"
             :session-id="sessionId"
-            :model-label="meta?.model_label || ''"
+            :model-label="`${meta?.model_label || ''}${meta?.cache_enabled ? ' · 工具/对话缓存' : ' · 全量重查'}`"
             @send="handleSend"
             @submit-info="handleInfoSubmit"
             @stop="handleStop"

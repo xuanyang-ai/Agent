@@ -1,4 +1,4 @@
-"""LLM 调用封装：ModelScope / OpenAI 兼容协议，支持流式输出。
+"""LLM 调用封装：DeepSeek 等 OpenAI 兼容协议，支持流式输出与标准 function calling。
 
 切换服务商只需改 .env 中 LLM_PROVIDER / LLM_MODEL / LLM_BASE_URL / LLM_API_KEY，
 Agent 与接口层不感知具体模型。LLM_PROVIDER=mock 为本地无网络验证模式。
@@ -21,7 +21,7 @@ logger = get_logger(__name__)
 
 
 def _describe_llm_error(exc: Exception, prefix: str = "大模型调用失败") -> str:
-    """把 ModelScope 常见账号 / 模型错误转换成可操作的排障提示。"""
+    """把常见的账号 / 模型错误转换成可操作的排障提示。"""
     detail = str(exc)
     if "has no provider supported" in detail:
         return (
@@ -42,15 +42,24 @@ def _describe_llm_error(exc: Exception, prefix: str = "大模型调用失败") -
 
 
 class LLMService(Protocol):
-    """Agent 依赖的 LLM 能力契约。"""
+    """Agent 依赖的 LLM 能力契约。
 
-    async def chat(self, messages: list[dict[str, str]]) -> str: ...
+    ``chat_with_tools`` 使用 OpenAI 兼容的 function calling 协议：
+    返回 ``{"content": 思考文本, "tool_calls": [标准 OpenAI tool_call 结构]}``。
+    """
 
-    def chat_stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]: ...
+    async def chat(self, messages: list[dict[str, Any]]) -> str: ...
+
+    async def chat_with_tools(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
+        tool_choice: str = "auto",
+    ) -> dict[str, Any]: ...
+
+    def chat_stream(self, messages: list[dict[str, Any]]) -> AsyncIterator[str]: ...
 
 
 class OpenAICompatibleLLMService:
-    """基于 OpenAI 兼容协议的异步 LLM 客户端（ModelScope API-Inference 等）。"""
+    """基于 OpenAI 兼容协议的异步 LLM 客户端（DeepSeek / ModelScope 等）。"""
 
     def __init__(
         self,
@@ -110,7 +119,51 @@ class OpenAICompatibleLLMService:
             logger.exception("LLM 非流式调用失败 | model=%s", self.model)
             raise LLMError(_describe_llm_error(exc)) from exc
 
-    async def chat_stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:
+    async def chat_with_tools(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        tool_choice: str = "auto",
+    ) -> dict[str, Any]:
+        """标准 function calling：把工具 JSON Schema 交给模型，由模型决定调哪个工具。
+
+        ReAct 循环每轮调用一次；返回结构直接可回灌成 assistant.tool_calls 消息。
+        """
+        try:
+            client = await self._get_client()
+            response = await client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                tools=tools,
+                tool_choice=tool_choice,
+                temperature=self.temperature,
+                max_tokens=self.max_tokens,
+            )
+            message = response.choices[0].message
+            calls = [
+                {
+                    "id": call.id,
+                    "type": "function",
+                    "function": {
+                        "name": call.function.name,
+                        "arguments": call.function.arguments,
+                    },
+                }
+                for call in (message.tool_calls or [])
+            ]
+            return {
+                "content": message.content or "",
+                "tool_calls": calls,
+                # DeepSeek thinking 模式：回传 assistant 消息时必须原样带回 reasoning_content
+                "reasoning_content": str(getattr(message, "reasoning_content", "") or ""),
+            }
+        except LLMError:
+            raise
+        except Exception as exc:
+            logger.exception("LLM function calling 失败 | model=%s", self.model)
+            raise LLMError(_describe_llm_error(exc, "大模型工具决策失败")) from exc
+
+    async def chat_stream(self, messages: list[dict[str, Any]]) -> AsyncIterator[str]:
         """流式调用，逐个产出文本增量，供 SSE 推送给前端。"""
         try:
             client = await self._get_client()
@@ -163,6 +216,7 @@ def _mock_extract_params(text: str) -> dict[str, Any]:
     travelers = re.search(r"(\d+)\s*人", message)
     budget = re.search(r"预算[^\d]{0,6}(\d+)", message)
     special = re.search(r"特殊需求[:：]?\s*([^，,。\n]+)", message)
+    departure = re.search(r"从([\u4e00-\u9fa5]{2,8})出发", message)
     preferences = [
         item for item in ("美食", "自然风光", "人文", "休闲") if item in message
     ]
@@ -175,6 +229,7 @@ def _mock_extract_params(text: str) -> dict[str, Any]:
         "budget": f"{budget.group(1)} 元" if budget else "",
         "preferences": preferences,
         "special_requirements": special.group(1).strip() if special else "",
+        "departure_city": departure.group(1) if departure else "",
         "revision_instruction": (
             message if any(keyword in message for keyword in revision_keywords) else ""
         ),
@@ -198,6 +253,30 @@ def _mock_build_plan(text: str) -> dict[str, Any]:
             map_context = json.loads(map_match.group(1))
         except json.JSONDecodeError:
             map_context = {}
+
+    # ReAct 路径：role=tool 的观测会带 TOOL_OBSERVATION_JSON 前缀。
+    # 让本地 mock 的行程真实反映「天气观测 → 室内/户外 POI」这一决策差异。
+    tool_pois: list[dict[str, Any]] = []
+    tool_indoor = False
+    tool_weather = ""
+    for line in text.splitlines():
+        if not line.startswith("TOOL_OBSERVATION_JSON: "):
+            continue
+        try:
+            observation = json.loads(line[len("TOOL_OBSERVATION_JSON: ") :])
+        except json.JSONDecodeError:
+            continue
+        if "pois" in observation:
+            tool_pois = observation.get("pois") or []
+            tool_indoor = bool(observation.get("indoor"))
+        if "weather" in observation:
+            tool_weather = str(observation.get("weather") or "")
+
+    # 旧预取路径没有 role=tool 观测，但 MAP_CONTEXT_JSON 里带了预取的 POI；
+    # 同样写进行程，方便与 ReAct 路径公平对比「模型看到的 POI 有什么不同」。
+    from_tools = bool(tool_pois)
+    if not tool_pois:
+        tool_pois = list(map_context.get("pois") or [])
 
     revision_match = re.search(r"^REVISION:\s*(.+)$", text, re.MULTILINE)
     revision = revision_match.group(1).strip() if revision_match else ""
@@ -260,6 +339,16 @@ def _mock_build_plan(text: str) -> dict[str, Any]:
         notes.append(f"已按你的要求更新方案：{revision}")
     if map_context.get("enabled"):
         notes.append("已结合高德地图 POI / 天气数据")
+    if tool_pois:
+        first = tool_pois[0].get("name") if isinstance(tool_pois[0], dict) else ""
+        if first:
+            days_plan[0]["items"][0]["name"] = str(first)
+            days_plan[0]["items"][0]["address"] = str(tool_pois[0].get("address") or "")
+        if from_tools:
+            notes.append(
+                f"ReAct 观测到{tool_weather or '当前'}天气，选用{'室内' if tool_indoor else '户外'} POI"
+                f"（{len(tool_pois)} 个）"
+            )
 
     return {
         "title": f"{destination} {days} 天行程",
@@ -279,8 +368,108 @@ def _mock_build_plan(text: str) -> dict[str, Any]:
     }
 
 
+def _mock_react_decision(messages: list[dict[str, Any]]) -> dict[str, Any]:
+    """本地 mock 的 ReAct 决策器（确定性，可复现）。
+
+    严格按 OpenAI function calling 的消息形态工作：读取已回灌的 ``role=tool`` 观测，
+    再产出标准 ``tool_calls``。关键点是第 2 轮的 search_pois.indoor 由第 1 轮的天气观测决定，
+    这样无 Key / 无网络也能验证「Observation 改变后续 Action」这一 function calling 的核心优势。
+    """
+    params: dict[str, Any] = {}
+    for message in messages:
+        if message.get("role") == "user":
+            match = re.search(r"PARAMS_JSON:\s*(\{.*\})", str(message.get("content", "")))
+            if match:
+                try:
+                    params = json.loads(match.group(1))
+                except json.JSONDecodeError:
+                    pass
+                break
+
+    names_by_id: dict[str, str] = {}
+    for message in messages:
+        if message.get("role") == "assistant":
+            for call in message.get("tool_calls") or []:
+                names_by_id[str(call.get("id"))] = str((call.get("function") or {}).get("name"))
+    observations: dict[str, dict[str, Any]] = {}
+    for message in messages:
+        if message.get("role") == "tool":
+            name = names_by_id.get(str(message.get("tool_call_id")), "")
+            try:
+                observations[name] = json.loads(str(message.get("content") or "{}"))
+            except json.JSONDecodeError:
+                observations[name] = {}
+
+    round_no = sum(
+        1 for message in messages
+        if message.get("role") == "assistant" and message.get("tool_calls")
+    ) + 1
+    destination = str(params.get("destination") or "")
+    start_date = str(params.get("start_date") or "")
+    departure = str(params.get("departure_city") or params.get("origin") or "")
+    preferences = params.get("preferences") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+
+    def tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": f"call_{round_no}_{name}",
+            "type": "function",
+            "function": {"name": name, "arguments": json.dumps(arguments, ensure_ascii=False)},
+        }
+
+    if "get_weather" not in observations:
+        return {
+            "content": "Thought: 先确认目的地实况天气，再决定室内还是户外安排。",
+            "tool_calls": [tool_call("get_weather", {"destination": destination, "start_date": start_date})],
+        }
+    weather = str(observations.get("get_weather", {}).get("weather") or "")
+    rainy = "雨" in weather
+    if "search_pois" not in observations:
+        thought = (
+            f"Thought: 观测到{weather or '无天气数据'}，改为检索室内 POI。"
+            if rainy else f"Thought: 观测到{weather or '无天气数据'}，检索常规 / 户外 POI。"
+        )
+        return {
+            "content": thought,
+            "tool_calls": [tool_call("search_pois", {
+                "destination": destination, "preferences": preferences, "indoor": rainy,
+            })],
+        }
+    if "search_guides" not in observations:
+        batch = [tool_call("search_guides", {
+            "destination": destination, "preferences": preferences,
+        })]
+        if departure:
+            batch.append(tool_call("search_trains", {
+                "departure_city": departure, "destination": destination, "start_date": start_date,
+            }))
+        return {
+            "content": "Thought: 天气与 POI 已就绪，一轮批量补齐攻略图谱与真实班次。",
+            "tool_calls": batch,
+        }
+    return {"content": "Thought: Observation 已足够，开始输出行程 JSON。", "tool_calls": []}
+
+
 class MockLLMService:
     """本地模拟模型：不发网络请求，用于无配额 / 403 时验证完整流程。"""
+
+    async def chat_with_tools(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        tool_choice: str = "auto",
+    ) -> dict[str, Any]:
+        decision = _mock_react_decision(messages)
+        decision["reasoning_content"] = ""
+        declared = {item["function"]["name"] for item in tools}
+        decision["tool_calls"] = [
+            call for call in decision["tool_calls"]
+            if call["function"]["name"] in declared
+        ]
+        if tool_choice == "none":
+            decision["tool_calls"] = []
+        return decision
 
     async def chat(self, messages: list[dict[str, str]]) -> str:
         text = "\n".join(message["content"] for message in messages)
@@ -304,8 +493,15 @@ class MockLLMService:
             )
         return "{}"
 
-    async def chat_stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:
-        text = "\n".join(message["content"] for message in messages)
+    async def chat_stream(self, messages: list[dict[str, Any]]) -> AsyncIterator[str]:
+        # role=tool 的观测加前缀，让 mock 行程能反映 ReAct 的工具结果；
+        # 旧预取路径没有 tool 消息，拼接结果与改造前完全一致。
+        text = "\n".join(
+            ("TOOL_OBSERVATION_JSON: " + str(message.get("content", "")))
+            if message.get("role") == "tool"
+            else str(message.get("content", ""))
+            for message in messages
+        )
         raw = json.dumps(_mock_build_plan(text), ensure_ascii=False)
         for index in range(0, len(raw), 32):
             yield raw[index : index + 32]

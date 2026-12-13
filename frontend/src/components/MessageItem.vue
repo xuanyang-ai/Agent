@@ -87,12 +87,36 @@ const knowledge = computed(() => {
   const planItems = (props.message.plan?.days_plan || []).reduce(
     (sum, day) => sum + (day.items?.length || 0), 0,
   )
+  const metrics = props.message.agentMetrics
   return {
     keywords: Math.max(2, Math.min(words.length, 9)),
     entities: Math.max(words.length, Math.min(planItems, 12)),
-    queries: props.message.plan ? 6 : props.message.status === 'clarifying' ? 2 : 3,
+    // 有真实指标时展示真实工具次数（含缓存命中），否则沿用原来的估算
+    queries: metrics
+      ? metrics.tool_calls + metrics.cache_hits
+      : props.message.plan ? 6 : props.message.status === 'clarifying' ? 2 : 3,
+    realCalls: metrics?.tool_calls ?? null,
+    cacheHits: metrics?.cache_hits ?? null,
   }
 })
+
+const toolTrace = computed(() => props.message.toolTrace ?? [])
+const modeLabel = computed(() => {
+  switch (props.message.agentMetrics?.mode) {
+    case 'conversation_hit': return '对话缓存命中 · 直接复用'
+    case 'incremental': return '增量生成 · 复用工具结果'
+    case 'full': return '全量重查'
+    case 'cache': return 'ReAct / function calling'
+    default: return '工具调用'
+  }
+})
+
+function cacheLabel(status?: string): string {
+  if (status === 'hit') return '缓存命中'
+  if (status === 'stale') return '过期重查'
+  if (status === 'miss') return '真实调用'
+  return '执行中'
+}
 
 function amount(value: number | undefined): string {
   return new Intl.NumberFormat('zh-CN').format(value || 0)
@@ -157,13 +181,34 @@ function amount(value: number | undefined): string {
           <strong>Agent 已完成知识调用</strong>
           <span class="kb-item">关键词 {{ knowledge.keywords }}</span>
           <span class="kb-item">实体 {{ knowledge.entities }}</span>
-          <span class="kb-item">查询次数 {{ knowledge.queries }}</span>
+          <span class="kb-item">工具调用 {{ knowledge.queries }}</span>
+          <span v-if="knowledge.realCalls !== null" class="kb-item">
+            真实 {{ knowledge.realCalls }} / 缓存 {{ knowledge.cacheHits }}
+          </span>
           <span class="kb-toggle">{{ showKnowledgeDetail ? '收起 ▴' : '展开 ▾' }}</span>
         </div>
         <p v-if="knowledge && showKnowledgeDetail" class="knowledge-detail">
           检索来源：对话上下文 · 内置目的地知识库 · 攻略图谱 / 高德 POI（按配置启用）；
           实体与关系由本轮参数、行程安排及工作台简报汇总。
+          {{ props.message.agentMetrics?.strategy === 'react'
+            ? `本轮 ReAct 思考 ${props.message.agentMetrics.react_rounds} 轮，工具结果以 role=tool 逐轮回灌上下文。`
+            : '' }}
         </p>
+
+        <div v-if="toolTrace.length" class="tool-trace-card">
+          <div class="tool-trace-head">
+            <strong>Agent 工具调用轨迹 · {{ modeLabel }}</strong>
+            <span>{{ props.message.agentMetrics?.react_rounds ?? 0 }} 轮思考</span>
+          </div>
+          <div v-for="(item, index) in toolTrace" :key="`${item.id}-${index}`" class="tool-trace-row">
+            <span class="tool-round">R{{ item.round }}</span>
+            <span class="tool-name">{{ item.label }}</span>
+            <span class="tool-cache" :class="{ 'is-hit': item.cache === 'hit', 'is-stale': item.cache === 'stale' }">
+              {{ cacheLabel(item.cache) }}
+            </span>
+            <span class="tool-summary">{{ item.summary || '执行中…' }}</span>
+          </div>
+        </div>
 
         <div v-if="graphContext" class="graph-ref-card">
           <div class="graph-ref-head">
@@ -669,6 +714,53 @@ function amount(value: number | undefined): string {
     padding: 12px 13px;
   }
 }
+
+/* ReAct 工具调用时间线：轮次 / 工具 / 缓存状态 / 观测摘要 */
+.tool-trace-card {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--brand-soft, #fde3d3);
+  border-radius: 10px;
+  background: #fffaf6;
+  font-size: 11px;
+}
+.tool-trace-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.tool-trace-head strong { color: var(--brand, #f2763b); font-size: 12px; }
+.tool-trace-head span { color: var(--muted); }
+.tool-trace-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px dashed #f3e2d6;
+  flex-wrap: wrap;
+}
+.tool-round {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--brand-soft, #fde3d3);
+  color: var(--brand, #f2763b);
+  font-weight: 700;
+}
+.tool-name { flex: 0 0 auto; font-weight: 700; color: var(--ink); }
+.tool-cache {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #f3f4f6;
+  color: var(--ink-soft);
+}
+.tool-cache.is-hit { background: var(--green-soft); color: #2f8f84; }
+.tool-cache.is-stale { background: #fff2d9; color: var(--amber-strong); }
+.tool-summary { color: var(--muted); overflow-wrap: anywhere; }
 
 .graph-ref-card {
   margin: 0 0 12px;

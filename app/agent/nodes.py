@@ -12,14 +12,12 @@ from app.agent.prompts import (
     EXTRA_INFO_FIELDS,
     EXTRA_INFO_LABELS,
     EXTRACTION_SYSTEM_PROMPT,
-    ITINERARY_SYSTEM_PROMPT,
     REFLECTION_SYSTEM_PROMPT,
     REPAIR_SYSTEM_PROMPT,
     REQUIRED_FIELD_LABELS,
     build_clarification,
     build_clarification_prompt,
     build_extraction_prompt,
-    build_itinerary_prompt,
     build_plan_reply,
     build_reflection_prompt,
 )
@@ -27,11 +25,8 @@ from app.agent.state import NullEmitter, TravelAgentState
 from app.config import settings
 from app.exceptions import LLMError
 from app.schemas.travel import TravelPlan
-from app.services import graph_service
 from app.services.admin_store import admin_store
-from app.services.amap_service import AmapService, amap_service
 from app.services.llm_service import LLMService, llm_service
-from app.services.transport_tool import transport_tool
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -52,10 +47,6 @@ def _emitter(config: RunnableConfig | None):
 
 def _llm(config: RunnableConfig | None) -> LLMService:
     return _configurable(config).get("llm") or llm_service
-
-
-def _amap(config: RunnableConfig | None) -> AmapService:
-    return _configurable(config).get("amap") or amap_service
 
 
 def _to_number(value: Any, default: float = 0) -> float:
@@ -172,7 +163,7 @@ def _normalize_params(params: dict[str, Any]) -> dict[str, Any]:
     result["days"] = _to_int(result.get("days"))
     result["travelers"] = _to_int(result.get("travelers"))
     result["preferences"] = _to_str_list(result.get("preferences"))
-    for key in ("destination", "start_date", "budget", "special_requirements"):
+    for key in ("destination", "start_date", "budget", "special_requirements", "departure_city"):
         result[key] = _as_str(result.get(key))
     return result
 
@@ -193,6 +184,7 @@ _VALID_ITEM_TYPES = {"attraction", "meal", "transport", "note"}
 _ALLOWED_PARAM_KEYS = set(REQUIRED_FIELD_LABELS) | {
     "special_requirements",
     "revision_instruction",
+    "departure_city",
 }
 
 
@@ -348,8 +340,13 @@ async def _reflect_on_plans(
     current: dict[str, Any],
     changes: dict[str, Any],
     params: dict[str, Any],
+    skip_llm: bool = False,
 ) -> dict[str, Any]:
-    """反思旧版与新版方案：LLM 评审 + 预算规则兜底，得到最优方案结论。"""
+    """反思旧版与新版方案：LLM 评审 + 预算规则兜底，得到最优方案结论。
+
+    缓存复用轮次（增量生成 / 对话缓存命中）跳过 LLM 评审，只走规则择优，
+    避免为「对比」再付一次真实模型调用，让信息卡更新能更快收到回复。
+    """
     fallback_reason = "已按最新信息重新规划，预算与逐日安排重新核算。"
     winner = "new"
     reason = fallback_reason
@@ -357,7 +354,7 @@ async def _reflect_on_plans(
     tradeoffs: list[str] = []
     advice: list[str] = []
     try:
-        raw = await _llm(config).chat(
+        raw = "" if skip_llm else await _llm(config).chat(
             [
                 {"role": "system", "content": REFLECTION_SYSTEM_PROMPT},
                 {
@@ -368,7 +365,7 @@ async def _reflect_on_plans(
                 },
             ]
         )
-        data = _parse_json_object(raw)
+        data = _parse_json_object(raw) if raw else {}
         if data:
             candidate = str(data.get("winner") or "new").lower()
             if candidate in ("new", "previous"):
@@ -580,139 +577,6 @@ async def validate_and_complete(
     return {"missing_fields": [], "clarification": "", "status": "validated"}
 
 
-async def generate_itinerary(
-    state: TravelAgentState, config: RunnableConfig | None = None
-) -> dict[str, Any]:
-    """节点 3：先取高德地图上下文，再流式调用 LLM 生成多天行程。"""
-    emitter = _emitter(config)
-    params = state.get("travel_params") or {}
-
-    await emitter.emit(
-        "status", {"node": "generate_itinerary", "message": "正在查询高德地图数据"}
-    )
-    map_context = await _amap(config).enrich(params)
-    await emitter.emit(
-        "status",
-        {
-            "node": "generate_itinerary",
-            "message": (
-                "地图数据已就绪，开始生成行程"
-                if map_context.get("enabled")
-                else "未启用高德地图增强，直接生成行程"
-            ),
-            "amap_enabled": bool(map_context.get("enabled")),
-        },
-    )
-
-    # GraphRAG：规划前先检索攻略知识图谱中的实体关系（含地铁换乘），再交给模型
-    graph_ctx: dict[str, Any] = (
-        graph_service.travel_context(str(params.get("destination") or ""), params)
-        if settings.GRAPH_RAG_ENABLED
-        else {}
-    )
-    if graph_ctx.get("entity_count"):
-        await emitter.emit(
-            "status",
-            {
-                "node": "generate_itinerary",
-                "message": (
-                    f"已检索攻略知识图谱：{graph_ctx['entity_count']} 个实体 / "
-                    f"{graph_ctx['relation_count']} 条关系，用于景点串联与地铁换乘"
-                ),
-            },
-        )
-        await emitter.emit(
-            "graph_context",
-            {
-                "destination": graph_ctx.get("destination", ""),
-                "entity_count": graph_ctx.get("entity_count", 0),
-                "relation_count": graph_ctx.get("relation_count", 0),
-                "entities": graph_ctx.get("entities", [])[:6],
-                "relations": graph_ctx.get("relations", [])[:6],
-                "subway_lines": graph_ctx.get("subway_lines", [])[:6],
-                "sources": graph_ctx.get("sources", [])[:3],
-            },
-        )
-
-    # 模型管理里用户编写并启用的 Prompt 模板，作为额外 system 指令传给 Agent
-    try:
-        custom_prompt = admin_store.active_prompt("itinerary")
-    except Exception as exc:
-        logger.warning("读取自定义 Prompt 模板失败 | error=%s", exc)
-        custom_prompt = ""
-    system_messages = [{"role": "system", "content": ITINERARY_SYSTEM_PROMPT}]
-    if custom_prompt:
-        system_messages.append({"role": "system", "content": custom_prompt})
-        await emitter.emit(
-            "status",
-            {"node": "generate_itinerary", "message": "已应用自定义 Prompt 模板"},
-        )
-
-    # Agent 交通工具：仅在启用并配置授权接口时查询真实班次，绝不生成虚构车次
-    transport_ctx: dict[str, Any] = {"enabled": False, "trains": []}
-    if transport_tool.configured():
-        transport_ctx = await transport_tool.query(
-            str(params.get("departure_city") or params.get("origin") or ""),
-            str(params.get("destination") or ""),
-            str(params.get("start_date") or ""),
-        )
-        if transport_ctx.get("trains"):
-            await emitter.emit(
-                "status",
-                {
-                    "node": "generate_itinerary",
-                    "message": (
-                        f"已从授权交通接口查询到 {len(transport_ctx['trains'])} 条真实班次"
-                    ),
-                },
-            )
-
-    messages = [
-        *system_messages,
-        {
-            "role": "user",
-            "content": build_itinerary_prompt(
-                params,
-                map_context,
-                state.get("plan"),
-                state.get("revision_instruction") or "",
-                graph_ctx,
-                transport_ctx,
-            ),
-        },
-    ]
-
-    destination = str(params.get("destination") or "目的地").strip()
-    days = params.get("days") or 1
-    await _emit_reply_chunks(
-        emitter,
-        f"好的，我正在为你编排 {destination} {days} 天的行程，逐日安排会陆续写在这里：\n",
-        chunk_size=4,
-    )
-
-    chunks: list[str] = []
-    seen_names: set[str] = set()
-    async for delta in _llm(config).chat_stream(messages):
-        chunks.append(str(delta))
-        await emitter.emit("token", {"delta": delta})
-        # 行程 JSON 里的 name 一旦写完整，就实时推送成可读的回复增量
-        streamed = "".join(chunks)
-        for name in re.findall(r'"name"\s*:\s*"([^"]{1,40})"', streamed):
-            if name in seen_names or len(seen_names) >= 12:
-                continue
-            seen_names.add(name)
-            await emitter.emit("reply_delta", {"delta": f"· {name}\n"})
-
-    raw_text = "".join(chunks).strip()
-    if not raw_text:
-        raise LLMError("模型未返回任何行程内容")
-    return {
-        "plan_markdown": raw_text,
-        "map_context": map_context,
-        "status": "generating",
-    }
-
-
 async def format_output(
     state: TravelAgentState, config: RunnableConfig | None = None
 ) -> dict[str, Any]:
@@ -750,12 +614,16 @@ async def format_output(
     if isinstance(previous_plan, dict) and previous_plan and (
         state.get("mode") in ("form", "refine") or has_revision
     ):
+        reuse_round = (state.get("agent_metrics") or {}).get("mode") in (
+            "incremental", "conversation_hit",
+        )
         reflection = await _reflect_on_plans(
             config,
             previous_plan,
             plan_dict,
             state.get("param_changes") or {},
             state.get("travel_params") or {},
+            skip_llm=reuse_round,
         )
         await emitter.emit("reflection", reflection)
         if reflection.get("winner") == "previous":

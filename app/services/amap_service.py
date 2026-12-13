@@ -81,26 +81,29 @@ class AmapService:
             "reporttime": live.get("reporttime", ""),
         }
 
-    async def enrich(self, params: dict[str, Any]) -> dict[str, Any]:
-        """根据旅行参数生成地图增强上下文，供行程提示词使用。"""
-        if not self.enabled:
-            return {
-                "enabled": False,
-                "reason": "未配置 AMAP_WEB_API_KEY，已跳过地图增强",
-            }
-        city = str(params.get("destination") or "").strip()
-        if not city:
-            return {"enabled": False, "reason": "目的地为空，已跳过地图增强"}
+    async def weather(self, city: str) -> dict[str, Any]:
+        """单个 Agent 工具：查询实况天气（enrich 的天气部分，供 function calling 独立调用）。"""
+        if not self.enabled or not city.strip():
+            return {"enabled": False, "reason": "未配置 AMAP_WEB_API_KEY，已跳过天气查询"}
+        live = await self._weather(city)
+        return {
+            "enabled": True,
+            "source": "amap",
+            "city": city,
+            **live,
+            "reason": "" if live else "实况天气暂不可用",
+        }
 
+    async def search_pois(
+        self, city: str, preferences: Any = None, indoor: bool = False
+    ) -> dict[str, Any]:
+        """单个 Agent 工具：检索 POI；``indoor`` 由模型看过天气观测后决定。"""
+        if not self.enabled or not city.strip():
+            return {"enabled": False, "reason": "未配置 AMAP_WEB_API_KEY，已跳过 POI 检索", "pois": []}
+        keywords = "博物馆|室内展馆|文化场馆" if indoor else self._build_keywords(preferences)
         poi_data = await self._get(
             "/v3/place/text",
-            {
-                "keywords": self._build_keywords(params.get("preferences", [])),
-                "city": city,
-                "offset": 8,
-                "page": 1,
-                "extensions": "base",
-            },
+            {"keywords": keywords, "city": city, "offset": 8, "page": 1, "extensions": "base"},
         )
         pois = [
             {
@@ -112,13 +115,13 @@ class AmapService:
             for poi in (poi_data.get("pois") or [])[:8]
             if isinstance(poi, dict)
         ]
-
         return {
             "enabled": True,
             "source": "amap",
             "city": city,
+            "indoor": bool(indoor),
+            "keywords": keywords,
             "pois": pois,
-            "weather": await self._weather(city),
         }
 
 

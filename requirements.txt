@@ -11,7 +11,7 @@ pydantic-settings>=2.2,<3.0
 python-dotenv>=1.0,<2.0
 
 # ---------- Agent / LLM ----------
-# ModelScope API-Inference 使用 OpenAI 兼容协议，openai SDK 即可，无需 modelscope 包
+# DeepSeek 等 OpenAI 兼容协议使用 openai SDK 即可，无需额外服务商 SDK
 langgraph>=1.0,<2.0
 langchain-core>=1.0,<2.0
 langchain-openai>=1.0,<2.0

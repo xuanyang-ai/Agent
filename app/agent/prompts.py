@@ -140,44 +140,6 @@ def build_extraction_prompt(
     )
 
 
-def build_itinerary_prompt(
-    params: dict[str, Any],
-    map_context: dict[str, Any],
-    previous_plan: dict[str, Any] | None,
-    revision_instruction: str,
-    graph_context: dict[str, Any] | None = None,
-    transport_context: dict[str, Any] | None = None,
-) -> str:
-    """PARAMS_JSON / MAP_CONTEXT_JSON 保持单行，便于解析与本地 mock 测试。"""
-    lines = [
-        "请根据以下信息生成行程 JSON：",
-        "PARAMS_JSON: " + json.dumps(params, ensure_ascii=False),
-        "MAP_CONTEXT_JSON: " + json.dumps(map_context, ensure_ascii=False),
-        "REVISION: " + (revision_instruction or "无"),
-        "PREVIOUS_PLAN_JSON: " + json.dumps(previous_plan or {}, ensure_ascii=False),
-        "GRAPH_CONTEXT_JSON: " + json.dumps(
-            {
-                "summary": (graph_context or {}).get("text", ""),
-                "sources": (graph_context or {}).get("sources", [])[:5],
-                "entities": (graph_context or {}).get("entities", [])[:10],
-                "relations": (graph_context or {}).get("relations", [])[:10],
-            },
-            ensure_ascii=False,
-        ),
-    ]
-    trains = (transport_context or {}).get("trains") or []
-    if trains:
-        lines.append(
-            "TRANSPORT_CONTEXT_JSON: "
-            + json.dumps(transport_context, ensure_ascii=False)
-        )
-        lines.append(
-            "优先采用 TRANSPORT_CONTEXT_JSON 中的真实车次与时刻安排抵达 / 返程交通；"
-            "不得编造不存在的车次号，余票与票价以官方渠道为准。"
-        )
-    return "\n".join(lines)
-
-
 _FIELD_ASK_LABELS: dict[str, str] = {
     "destination": "想去哪儿",
     "start_date": "几号出发",
@@ -363,3 +325,72 @@ def build_reflection_prompt(
         },
         ensure_ascii=False,
     )
+
+
+# ---------- ReAct / function calling ----------
+
+REACT_SYSTEM_PROMPT = """你是一个按 ReAct（Thought → Action → Observation）范式工作的旅游规划 Agent。
+
+工作规范：
+1. 先用 Thought 简述本轮判断，再调用一个或一批最相关的工具；工具结果会以 role=tool 的 Observation 回灌。
+2. 必须先查 get_weather：观测到下雨/恶劣天气时，下一轮 search_pois 应传 indoor=true 检索室内景点；
+   天气晴好则传 indoor=false。不要在没有天气观测时猜测室内/户外。
+3. 拿到天气与 POI 后，再补齐 search_guides（攻略图谱与地铁换乘）与 search_trains（仅在有出发城市时）；
+   互不依赖的工具可以放在同一轮并行返回多个 tool_calls。
+4. 等信息足够后不要再调用工具，直接按 ITINERARY_SYSTEM_PROMPT 的 JSON Schema 输出完整行程；
+   必须使用 Observation 中的真实 POI / 车次，不得编造不存在的景点或车次。
+5. 结果已缓存时不用重复查询同一工具；更换日期要重新查天气与班次，只改预算/人数无需重查。
+"""
+
+
+def build_react_prompt(
+    params: dict[str, Any],
+    previous_plan: dict[str, Any] | None,
+    revision_instruction: str,
+) -> str:
+    """ReAct 首轮 user message：只给参数与修改指令，工具结果靠 message 逐轮追加。"""
+    return "\n".join(
+        [
+            "请根据以下信息使用可用工具规划行程：",
+            "PARAMS_JSON: " + json.dumps(params, ensure_ascii=False),
+            "REVISION: " + (revision_instruction or "无"),
+            "PREVIOUS_PLAN_JSON: " + json.dumps(previous_plan or {}, ensure_ascii=False),
+        ]
+    )
+
+
+def build_observation_summary(context: dict[str, dict[str, Any]]) -> str:
+    """把 role=tool 的观测汇总成与旧版 *_CONTEXT_JSON 兼容的上下文行。
+
+    既方便真实模型总览全部观测，也让本地 mock 生成的结构化行程沿用同一套解析逻辑。
+    """
+    weather = context.get("get_weather") or {}
+    pois = context.get("search_pois") or {}
+    map_context = {
+        "enabled": bool(weather.get("enabled") or pois.get("enabled")),
+        "source": "amap",
+        "city": weather.get("city", ""),
+        "pois": pois.get("pois", []),
+        "weather": weather,
+    }
+    lines = ["TOOL_OBSERVATIONS_SUMMARY（下列数据同时已在 role=tool 消息中给出）："]
+    lines.append("MAP_CONTEXT_JSON: " + json.dumps(map_context, ensure_ascii=False))
+    guides = context.get("search_guides") or {}
+    lines.append(
+        "GRAPH_CONTEXT_JSON: "
+        + json.dumps(
+            {
+                "summary": guides.get("text", ""),
+                "entities": guides.get("entities", [])[:10],
+                "relations": guides.get("relations", [])[:10],
+                "sources": guides.get("sources", [])[:5],
+            },
+            ensure_ascii=False,
+        )
+    )
+    trains = (context.get("search_trains") or {}).get("trains") or []
+    if trains:
+        lines.append(
+            "TRANSPORT_CONTEXT_JSON: " + json.dumps(context["search_trains"], ensure_ascii=False)
+        )
+    return "\n".join(lines)

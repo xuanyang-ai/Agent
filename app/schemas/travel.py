@@ -124,6 +124,9 @@ class AgentMetaResponse(BaseModel):
     session_backend: str
     rate_limit_per_minute: int
     auth_required: bool
+    agent_cache_mode: str = "incremental"  # incremental | full
+    cache_enabled: bool = True
+    agent_max_tool_rounds: int = 6
 
 
 class SessionContextResponse(BaseModel):
@@ -168,6 +171,9 @@ class ChatResponse(BaseModel):
     destination: str = ""
     plan: TravelPlan | None = None
     reflection: dict[str, Any] | None = None
+    # ReAct 模式的本轮工具轨迹与统计；预取模式返回对照基线
+    agent_metrics: dict[str, Any] | None = None
+    tool_trace: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class PlanResponse(BaseModel):
